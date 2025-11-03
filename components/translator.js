@@ -1,6 +1,8 @@
 const americanOnly = require('./american-only.js');
 const americanToBritishSpelling = require('./american-to-british-spelling.js');
 const americanToBritishTitles = require('./american-to-british-titles.js');
+
+// Cria versões inversas para tradução British → American
 const britishToAmericanSpelling = Object.fromEntries(
   Object.entries(americanToBritishSpelling).map(([k, v]) => [v, k])
 );
@@ -13,31 +15,49 @@ class Translator {
     if (!text) return { error: 'No text to translate' };
 
     let translation = text;
-    let changes = [];
 
-    const translateWord = (wordMap, regexFlag = 'gi') => {
-      for (const [key, value] of Object.entries(wordMap)) {
-        const regex = new RegExp(`\\b${key}\\b`, regexFlag);
-        if (regex.test(translation)) {
-          translation = translation.replace(regex, `<span class="highlight">${value}</span>`);
-          changes.push(value);
-        }
+    const highlight = (str) => `<span class="highlight">${str}</span>`;
+
+    const replaceTitles = (map) => {
+      for (const [key, value] of Object.entries(map)) {
+        // Permite casar "Dr." ou "dr." sem considerar maiúsculas/minúsculas
+        const regex = new RegExp(`\\b${key}`, 'gi');
+        translation = translation.replace(regex, (match) => {
+          const fixed =
+            match[0] === match[0].toUpperCase()
+              ? value.charAt(0).toUpperCase() + value.slice(1)
+              : value;
+          return highlight(fixed);
+        });
+      }
+    };
+
+    const replaceWords = (map) => {
+      for (const [key, value] of Object.entries(map)) {
+        const regex = new RegExp(`\\b${key}\\b`, 'gi');
+        translation = translation.replace(regex, (match) => highlight(value));
       }
     };
 
     if (locale === 'american-to-british') {
-      translateWord(americanOnly);
-      translateWord(americanToBritishSpelling);
-      translateWord(americanToBritishTitles, 'gi');
+      replaceTitles(americanToBritishTitles);
+      replaceWords(americanOnly);
+      replaceWords(americanToBritishSpelling);
 
-      // Substitui horários no formato americano (12:15 -> 12.15)
-      translation = translation.replace(/(\d{1,2}):(\d{2})/g, '<span class="highlight">$1.$2</span>');
+      // Substituir horários 12:15 -> 12.15
+      translation = translation.replace(
+        /(\d{1,2}):(\d{2})/g,
+        (_, h, m) => highlight(`${h}.${m}`)
+      );
     } else if (locale === 'british-to-american') {
-      translateWord(britishToAmericanSpelling);
-      translateWord(britishToAmericanTitles, 'gi');
+      replaceTitles(britishToAmericanTitles);
+      replaceWords(britishToAmericanSpelling);
 
-      // Substitui horários no formato britânico (12.15 -> 12:15)
-      translation = translation.replace(/(\d{1,2})\.(\d{2})/g, '<span class="highlight">$1:$2</span>');
+      // Substituir horários 12.15 -> 12:15
+      translation = translation.replace(
+        /(\d{1,2})\.(\d{2})/g,
+        (_, h, m) => highlight(`${h}:${m}`)
+      );
     } else {
       return { error: 'Invalid value for locale field' };
     }
